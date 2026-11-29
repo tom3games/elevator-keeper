@@ -786,7 +786,7 @@ function applyLang() {
   document.documentElement.lang = S.lang
   for (const el of $$('[data-t]')) el.textContent = T(el.dataset.t)
   $('#howCtl').innerHTML = isTouch ? T('howTouch') : T('howPC')
-  $('#langLab').textContent = S.lang === 'ja' ? 'EN' : 'JA'; $('#bTitle').setAttribute('aria-label', S.lang === 'en' ? 'Title' : 'タイトルへ')
+  $('#langLab').textContent = S.lang === 'ja' ? 'EN' : 'JA'; $('#bTitle').setAttribute('aria-label', S.lang === 'en' ? 'Title' : 'タイトルへ'); $('#bX').setAttribute('aria-label', S.lang === 'en' ? 'Post on X' : 'Xでポスト')
   const li = t => `<li><span class="ic">${headSvg(t)}</span>${TYPES[t][S.lang]}</li>`
   $('#listGood').innerHTML = ['boss', 'luggage', 'elderly', 'normal'].map(li).join('')
   const badLabel = { sweaty: TYPES.sweaty[S.lang], phone: TYPES.phone[S.lang], feint: S.lang === 'ja' ? 'フェイント（自販機へ）' : 'Fake (goes to vending)' }
