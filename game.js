@@ -869,8 +869,8 @@ function fillResult(R, instant) {
 // 結果カードが画面に収まるまで段階的に詰める（英語の長い称号・統計の折り返しで高さが変わるため実測する）
 function fitResultCard() {
   const c = $('#rCard'); if (!c || $('#vResult').hidden) return
-  c.classList.remove('c1', 'c2', 'c3', 'c4')
-  for (const k of ['c1', 'c2', 'c3', 'c4']) { if (c.scrollHeight <= c.clientHeight + 1) break; c.classList.add(k) }
+  c.classList.remove('c1', 'c2', 'c3', 'c4', 'c5')
+  for (const k of ['c1', 'c2', 'c3', 'c4', 'c5']) { if (c.scrollHeight <= c.clientHeight + 1) break; c.classList.add(k) }
 }
 window.addEventListener('resize', () => fitResultCard())
 // 広告の枠が結果を押し上げた時（横丁が html に tm-adlift を付け外しする）も詰め直す
