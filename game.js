@@ -786,7 +786,7 @@ function applyLang() {
   document.documentElement.lang = S.lang
   for (const el of $$('[data-t]')) el.textContent = T(el.dataset.t)
   $('#howCtl').innerHTML = isTouch ? T('howTouch') : T('howPC')
-  $('#langLab').textContent = S.lang === 'ja' ? 'EN' : 'JA'
+  $('#langLab').textContent = S.lang === 'ja' ? 'EN' : 'JA'; $('#bTitle').setAttribute('aria-label', S.lang === 'en' ? 'Title' : 'タイトルへ')
   const li = t => `<li><span class="ic">${headSvg(t)}</span>${TYPES[t][S.lang]}</li>`
   $('#listGood').innerHTML = ['boss', 'luggage', 'elderly', 'normal'].map(li).join('')
   const badLabel = { sweaty: TYPES.sweaty[S.lang], phone: TYPES.phone[S.lang], feint: S.lang === 'ja' ? 'フェイント（自販機へ）' : 'Fake (goes to vending)' }
@@ -927,20 +927,6 @@ function xText() {
 }
 function xIntent() { return 'https://x.com/intent/post?text=' + encodeURIComponent(xText()) + '&url=' + encodeURIComponent(GAME_URL) }
 function postX() { if (!S.result) return; window.open(xIntent(), '_blank', 'noopener') }
-async function saveImage() {
-  if (!S.result) return
-  const c = await makeCard(S.result)
-  const blob = await new Promise(r => c.toBlob(r, 'image/png'))
-  const name = 'elevator-keeper-' + S.result.score + '.png'
-  try {
-    const file = new File([blob], name, { type: 'image/png' })
-    if (isTouch && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: `${T('score')} ${S.result.score}% ${T('share')}` }); return 'share' }
-  } catch (e) { if (e && e.name === 'AbortError') return 'abort' }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove()
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000)
-  toast(T('saved'))
-  return 'download'
-}
 function toast(s) { const t = $('#toast'); t.textContent = s; t.hidden = false; clearTimeout(toast.tm); toast.tm = setTimeout(() => { t.hidden = true }, 1800) }
 
 // ---------- ループ
@@ -969,7 +955,6 @@ function boot() {
   on('#bHowBack', () => { Snd.sfx('tap'); go('vTitle') })
   on('#bHowGo', () => { Snd.sfx('tap'); store.set('how', '1'); startGame() })
   on('#bAgain', () => { Snd.sfx('tap'); startGame() })
-  on('#bSave', () => saveImage())
   on('#bX', () => { Snd.sfx('tap'); postX() })
   on('#bTitle', () => { Snd.sfx('tap'); startTitle() })
   on('#rCard', () => { if (fillResult.skip) fillResult.skip() })
@@ -998,7 +983,7 @@ function flashBtn(id) { const el = $(id); el.classList.add('press'); setTimeout(
 // ---------- 検証用の窓口
 window.ek = {
   S, D, Snd, TYPES, BOTS, THREE, CAM, setFace,
-  fillCar(n) { for (const r of S.riders) if (r.state === 'exitWait') r.state = 'ride'; let k = 0; while (carCount() < n && k++ < 10) { const P = makePerson('rider'); P.state = 'ride'; P.stay = 9; addRider(P, freeSlot()) } }, setOpen, pressClose, startGame, startTitle, finish, makeCard, saveImage, xText, xIntent, postX, GAME_URL, setBot, carCount, camera, scene, render,
+  fillCar(n) { for (const r of S.riders) if (r.state === 'exitWait') r.state = 'ride'; let k = 0; while (carCount() < n && k++ < 10) { const P = makePerson('rider'); P.state = 'ride'; P.stay = 9; addRider(P, freeSlot()) } }, setOpen, pressClose, startGame, startTitle, finish, makeCard, xText, xIntent, postX, GAME_URL, setBot, carCount, camera, scene, render,
   get fps() { return fps },
   // 頭を使わずに n 回のゲームをボットで回して点の分布を出す（描画なし）
   sim(botName, seed) {
