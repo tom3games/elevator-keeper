@@ -873,6 +873,8 @@ function fitResultCard() {
   for (const k of ['c1', 'c2', 'c3', 'c4']) { if (c.scrollHeight <= c.clientHeight + 1) break; c.classList.add(k) }
 }
 window.addEventListener('resize', () => fitResultCard())
+// 広告の枠が結果を押し上げた時（横丁が html に tm-adlift を付け外しする）も詰め直す
+new MutationObserver(() => fitResultCard()).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
 
 // ---------- 結果画像（1080x1350）
 function loadImg(src) { return new Promise(r => { if (!src) return r(null); const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src }) }
