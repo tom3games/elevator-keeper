@@ -786,7 +786,7 @@ function applyLang() {
   document.documentElement.lang = S.lang
   for (const el of $$('[data-t]')) el.textContent = T(el.dataset.t)
   $('#howCtl').innerHTML = isTouch ? T('howTouch') : T('howPC')
-  $('#langLab').textContent = S.lang === 'ja' ? 'EN' : 'JA'; $('#bTitle').setAttribute('aria-label', S.lang === 'en' ? 'Title' : 'タイトルへ'); $('#bX').setAttribute('aria-label', S.lang === 'en' ? 'Post on X' : 'Xでポスト'); $('#bHow').setAttribute('aria-label', S.lang === 'en' ? 'How to play' : '遊び方')
+  $('#langLab').textContent = S.lang === 'ja' ? 'EN' : 'JA'; $('#bX').setAttribute('aria-label', S.lang === 'en' ? 'Post on X' : 'Xでポスト'); $('#bHow').setAttribute('aria-label', S.lang === 'en' ? 'How to play' : '遊び方')
   const li = t => `<li><span class="ic">${headSvg(t)}</span>${TYPES[t][S.lang]}</li>`
   $('#listGood').innerHTML = ['boss', 'luggage', 'elderly', 'normal'].map(li).join('')
   const badLabel = { sweaty: TYPES.sweaty[S.lang], phone: TYPES.phone[S.lang], feint: S.lang === 'ja' ? 'フェイント（自販機へ）' : 'Fake (goes to vending)' }
@@ -958,7 +958,6 @@ function boot() {
   on('#bHowGo', () => { Snd.sfx('tap'); store.set('how', '1'); startGame() })
   on('#bAgain', () => { Snd.sfx('tap'); startGame() })
   on('#bX', () => { Snd.sfx('tap'); postX() })
-  on('#bTitle', () => { Snd.sfx('tap'); startTitle() })
   on('#rCard', () => { if (fillResult.skip) fillResult.skip() })
   on('#bLang', () => { S.lang = S.lang === 'ja' ? 'en' : 'ja'; store.set('lang', S.lang); applyLang() })
   on('#bMute', () => { Snd.setMute(!Snd.muted); $('#icOn').hidden = Snd.muted; $('#icOff').hidden = !Snd.muted; store.set('mute', Snd.muted ? '1' : '0') })
