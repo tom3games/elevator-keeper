@@ -20,9 +20,11 @@ const GAME_T = 60, CAP = 8, GRACE = 1.0, AUTO_T = 2.6, SNAP_T = 0.9
 const DOOR_OPEN_V = 2.6, DOOR_FORCE_V = 3.0, DOOR_AUTO_V = 0.75
 const SLOTS = [[-0.7, 0.45], [0.7, 0.45], [-1.0, 1.05], [1.0, 1.05], [-1.0, 1.65], [1.0, 1.65], [-0.95, 2.3], [0.95, 2.3]]
 
+// 言語: ?lang=ko などで固定して開ける。無ければ保存値、無ければ端末の言語（2026-12-02 韓国語版）
+const LANGS = ['ja', 'en', 'ko'], LANG_LABEL = { ja: 'JA', en: 'EN', ko: '한국' }
 // ---------- 状態
 const S = {
-  lang: store.get('lang', (navigator.language || 'ja').toLowerCase().startsWith('ja') ? 'ja' : 'en'),
+  lang: (q => LANGS.includes(q) ? q : LANGS.includes(store.get('lang', '')) ? store.get('lang', '') : (n => n.startsWith('ja') ? 'ja' : n.startsWith('ko') ? 'ko' : 'en')((navigator.language || 'ja').toLowerCase()))((new URLSearchParams(location.search).get('lang') || '').slice(0, 2)),
   phase: 'title', demo: true, headless: false, paused: false,
   t: 0, seed: 1, rng: Math.random, stopN: 0, floor: 3,
   door: 0, openOn: false, force: false, auto: false,
@@ -30,6 +32,22 @@ const S = {
   bot: null, cd: 0, snapPri: 0, snapImg: null, snapWant: 0, shake: 0, flash: 0,
 }
 const T = k => D.TXT[S.lang][k] ?? D.TXT.ja[k] ?? k
+const S3 = (ja, en, ko) => S.lang === 'ja' ? ja : S.lang === 'ko' ? ko : en
+// 韓国語は ko.js の辞書（日本語の文がキー）。称号は [点, 字, 日, 英, 日, 英] の並び
+const KO = j => window.EKKO[j] ?? j
+const rkT = (rk, i) => S.lang === 'ja' ? rk[i] : S.lang === 'ko' ? KO(rk[i]) : rk[i + 1]
+const tyT = t => S.lang === 'ko' ? (window.EKKO[TYPES[t].ja] ?? TYPES[t].en) : TYPES[t][S.lang]
+// 言語: ボタンで3つの一覧を開いて選ぶ。外を押すと閉じ、その1回は下に通さない（2026-12-02）
+const LANG_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px;margin-right:4px;fill:none;stroke:currentColor;stroke-width:2;flex:none;vertical-align:middle"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>'
+function langMenu(open) { const m = document.getElementById('langMenu'), b = document.getElementById('bLang'); m.hidden = !open; b.setAttribute('aria-expanded', String(open)); if (!open) return; const r = b.getBoundingClientRect(), mh = m.offsetHeight, mw = m.offsetWidth; let top = r.bottom + 6; if (top + mh > innerHeight - 4) top = Math.max(4, r.top - mh - 6); m.style.top = Math.round(top) + 'px'; if (r.right - mw < 4) { m.style.left = Math.round(Math.max(4, r.left)) + 'px'; m.style.right = 'auto' } else { m.style.right = Math.max(4, Math.round(innerWidth - r.right)) + 'px'; m.style.left = 'auto' } }
+function langButton() { document.getElementById('bLang').innerHTML = LANG_ICON + LANG_LABEL[S.lang]; document.querySelectorAll('#langMenu [data-l]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.l === S.lang))) }
+function bindLangMenu(pick) {
+  document.getElementById('bLang').addEventListener('click', e => { e.stopPropagation(); langMenu(document.getElementById('langMenu').hidden) })
+  document.querySelectorAll('#langMenu [data-l]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); langMenu(false); pick(b.dataset.l) }))
+  const shut = e => { const m = document.getElementById('langMenu'); if (m.hidden || e.target.closest('#langMenu,#bLang')) return; if (e.type === 'click') langMenu(false); e.preventDefault(); e.stopPropagation() }
+  for (const ev of ['pointerdown', 'mousedown', 'touchstart', 'click']) document.addEventListener(ev, shut, { capture: true, passive: false })
+}
+
 
 // ---------- 描画の土台
 const canvas = $('#gl')
@@ -110,10 +128,11 @@ const doors = []
 function placeDoors() { const o = S.door * 0.74; doors[0].g.position.x = -0.375 - o; doors[1].g.position.x = 0.375 + o }
 
 // ---------- 廊下（かごの外。出発すると上下に流れる）
-const POSTERS = [['整理整頓', '#2e7d5b'], ['階段を使おう', '#c0392b'], ['ノー残業デー', '#2c5aa0'], ['報連相', '#8e44ad']]
+// 廊下の貼り紙。韓国語で開いた時は韓国語（3D は一度だけ作るので、開いた時の言語で決まる）
+const POSTERS = S.lang === 'ko' ? [['정리정돈', '#2e7d5b'], ['계단이용', '#c0392b'], ['노야근데이', '#2c5aa0'], ['보고연락', '#8e44ad']] : [['整理整頓', '#2e7d5b'], ['階段を使おう', '#c0392b'], ['ノー残業デー', '#2c5aa0'], ['報連相', '#8e44ad']]
 const posterMats = POSTERS.map(([s, c]) => new THREE.MeshLambertMaterial({ map: canvasTex(128, 176, (x, w, h) => {
   x.fillStyle = '#fbf7ee'; x.fillRect(0, 0, w, h); x.fillStyle = c; x.fillRect(0, 0, w, 40); x.fillRect(10, h - 22, w - 20, 8)
-  x.fillStyle = '#fff'; x.font = '900 18px sans-serif'; x.textAlign = 'center'; x.fillText('お知らせ', w / 2, 27)
+  x.fillStyle = '#fff'; x.font = '900 18px sans-serif'; x.textAlign = 'center'; x.fillText(S.lang === 'ko' ? '알림' : 'お知らせ', w / 2, 27)
   x.fillStyle = c; x.font = '900 ' + (s.length > 4 ? 20 : 26) + 'px sans-serif'; const half = Math.ceil(s.length / 2)
   x.fillText(s.slice(0, half), w / 2, 92); x.fillText(s.slice(half), w / 2, 124)
 }) }))
@@ -488,7 +507,7 @@ function update(dt) {
   if (S.irrTalk <= 0 && S.irr > 32 && (st.ph === 'open') && S.riders.length) {
     S.irrTalk = lerp(2.4, 0.7, clamp((S.irr - 32) / 60, 0, 1)) * (0.7 + Math.random() * 0.6)
     const P = pick(S.riders.filter(r => r.state === 'ride' && r.type === 'rider') .concat([]))
-    if (P) { const line = pick(D.RIDER[S.lang].wait); say(P, line, S.irr > 75 ? 'rider angry' : 'rider', 1.4); sfx(Math.random() < 0.6 ? 'tsk' : 'sigh'); if (line.includes('時計') || line.includes('watch')) P.watch = 1.2 }
+    if (P) { const line = pick(D.RIDER[S.lang].wait); say(P, line, S.irr > 75 ? 'rider angry' : 'rider', 1.4); sfx(Math.random() < 0.6 ? 'tsk' : 'sigh'); if (line.includes('時計') || line.includes('watch') || line.includes('시계')) P.watch = 1.2 }
   }
   if (S.shake > 0) S.shake = Math.max(0, S.shake - dt)
   if (S.flash > 0) S.flash = Math.max(0, S.flash - dt)
@@ -786,11 +805,11 @@ function applyLang() {
   document.documentElement.lang = S.lang
   for (const el of $$('[data-t]')) el.textContent = T(el.dataset.t)
   $('#howCtl').innerHTML = isTouch ? T('howTouch') : T('howPC')
-  $('#langLab').textContent = S.lang === 'ja' ? 'EN' : 'JA'; $('#bX').setAttribute('aria-label', S.lang === 'en' ? 'Post on X' : 'Xでポスト'); $('#bHow').setAttribute('aria-label', S.lang === 'en' ? 'How to play' : '遊び方')
-  const li = t => `<li><span class="ic">${headSvg(t)}</span>${TYPES[t][S.lang]}</li>`
+  langButton(); $('#bX').setAttribute('aria-label', S3('Xでポスト', 'Post on X', 'X에 게시')); $('#bHow').setAttribute('aria-label', S3('遊び方', 'How to play', '게임 방법'))
+  const li = t => `<li><span class="ic">${headSvg(t)}</span>${tyT(t)}</li>`
   $('#listGood').innerHTML = ['boss', 'luggage', 'elderly', 'normal'].map(li).join('')
-  const badLabel = { sweaty: TYPES.sweaty[S.lang], phone: TYPES.phone[S.lang], feint: S.lang === 'ja' ? 'フェイント（自販機へ）' : 'Fake (goes to vending)' }
-  $('#listBad').innerHTML = ['sweaty', 'phone', 'feint'].map(t => `<li><span class="ic">${headSvg(t)}</span>${badLabel[t]}</li>`).join('') + `<li><span class="ic">${capSvg()}</span>${S.lang === 'ja' ? '満員のときは誰でも' : 'Anyone, when full'}</li>`
+  const badLabel = { sweaty: tyT('sweaty'), phone: tyT('phone'), feint: S3('フェイント（自販機へ）', 'Fake (goes to vending)', '페이크 (자판기로)') }
+  $('#listBad').innerHTML = ['sweaty', 'phone', 'feint'].map(t => `<li><span class="ic">${headSvg(t)}</span>${badLabel[t]}</li>`).join('') + `<li><span class="ic">${capSvg()}</span>${S3('満員のときは誰でも', 'Anyone, when full', '만원일 때는 누구든')}</li>`
   if (S.view === 'vResult' && S.result) fillResult(S.result, true)
 }
 function capSvg() { return `<svg viewBox="0 0 40 40"><rect x="4" y="8" width="32" height="24" rx="4" fill="#e5383b"/><text x="20" y="25" font-size="12" font-weight="900" fill="#fff" text-anchor="middle" font-family="sans-serif">8/8</text></svg>` }
@@ -834,13 +853,13 @@ function fillResult(R, instant) {
   const L = R.log, lang = S.lang
   const rk = R.rank
   $('#rRank').textContent = rk[1]
-  $('#rTitle').innerHTML = (lang === 'ja' ? rk[2] : rk[3]) + (R.special ? `<small>${D.SPECIAL[lang][R.special]}</small>` : '')
+  $('#rTitle').innerHTML = rkT(rk, 2) + (R.special ? `<small>${D.SPECIAL[lang][R.special]}</small>` : '')
   $('#rBossN').textContent = L.bossOut
   $('#rBoss').classList.toggle('zero', L.bossOut === 0)
-  const items = obj => { const ks = D.ORDER.filter(k => obj[k]); return ks.length ? ks.map(k => `<span class="it" title="${TYPES[k][lang]}">${headSvg(k, obj === L.out ? 'despair' : 'calm')}x${obj[k]}</span>`).join('') : `<span class="none">${T('none')}</span>` }
+  const items = obj => { const ks = D.ORDER.filter(k => obj[k]); return ks.length ? ks.map(k => `<span class="it" title="${tyT(k)}">${headSvg(k, obj === L.out ? 'despair' : 'calm')}x${obj[k]}</span>`).join('') : `<span class="none">${T('none')}</span>` }
   $('#rIn').innerHTML = items(L.in); $('#rOut').innerHTML = items(L.out)
   $('#rSub').innerHTML = `<div>${T('explode')}<b>${L.explode}</b></div><div>${T('buzz')}<b>${L.buzz}</b></div><div>${T('fooled')}<b>${L.fooled}</b></div>`
-  $('#rComment').textContent = lang === 'ja' ? rk[4] : rk[5]
+  $('#rComment').textContent = rkT(rk, 4)
   const els = ['#rBoss', '#rLists', '#rSub', '#rMc']
   fitResultCard()
   if (instant) { $('#rScore').textContent = R.score; $('#rRank').classList.add('on'); $('#rTitle').classList.add('on'); for (const e of els) $(e).classList.add('on'); return }
@@ -890,7 +909,7 @@ async function makeCard(R) {
   else { x.fillStyle = '#2a3060'; x.fillRect(40, 40, 1000, 560) }
   const g = x.createLinearGradient(0, 380, 0, 600); g.addColorStop(0, 'rgba(27,31,59,0)'); g.addColorStop(1, 'rgba(27,31,59,.92)'); x.fillStyle = g; x.fillRect(40, 380, 1000, 220)
   x.restore()
-  x.textAlign = 'left'; x.fillStyle = '#e8b84a'; x.font = `900 76px ${F}`; x.fillText(lang === 'ja' ? 'エレベーター開閉係' : 'HOLD THE DOOR?', 80, 560)
+  x.textAlign = 'left'; x.fillStyle = '#e8b84a'; x.font = `900 76px ${F}`; x.fillText(S3('エレベーター開閉係', 'HOLD THE DOOR?', '엘리베이터 개폐 담당'), 80, 560)
   x.fillStyle = '#fff'; x.font = `800 28px ${F}`; x.fillText(T('catch'), 82, 474)
   // 点と判子
   x.fillStyle = '#fff8e8'; x.beginPath(); x.roundRect(40, 630, 1000, 680, 28); x.fill()
@@ -901,13 +920,13 @@ async function makeCard(R) {
   x.fillStyle = '#e5383b'; x.textAlign = 'center'; x.font = `900 130px ${F}`; x.fillText(R.rank[1], 0, 46); x.restore()
   // 称号の帯
   x.fillStyle = '#e5383b'; x.beginPath(); x.roundRect(80, 880, 920, 110, 18); x.fill()
-  x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = `900 ${R.special ? 56 : 64}px ${F}`; x.fillText(lang === 'ja' ? R.rank[2] : R.rank[3], 540, R.special ? 940 : 958)
+  x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = `900 ${R.special ? 56 : 64}px ${F}`; x.fillText(rkT(R.rank, 2), 540, R.special ? 940 : 958)
   if (R.special) { x.font = `800 30px ${F}`; x.fillText(D.SPECIAL[lang][R.special], 540, 978) }
   // 部長の行
   x.fillStyle = L.bossOut ? '#2b1a1a' : '#1d3b2a'; x.beginPath(); x.roundRect(80, 1010, 920, 100, 18); x.fill()
   const bi = await svgImg(headSvg('boss', L.bossOut ? 'angry' : 'calm')); if (bi) x.drawImage(bi, 100, 1020, 80, 80)
   x.textAlign = 'left'; x.fillStyle = '#fff'; x.font = `900 40px ${F}`; x.fillText(T('bossOut'), 200, 1075)
-  x.textAlign = 'right'; x.fillStyle = L.bossOut ? '#ff6b6e' : '#7ad37a'; x.font = `900 72px ${F}`; x.fillText(L.bossOut + (lang === 'ja' ? '回' : 'x'), 970, 1088)
+  x.textAlign = 'right'; x.fillStyle = L.bossOut ? '#ff6b6e' : '#7ad37a'; x.font = `900 72px ${F}`; x.fillText(L.bossOut + S3('回', 'x', '번'), 970, 1088)
   // 乗せた・閉め出した
   const row = async (label, obj, y, col, ex) => {
     x.textAlign = 'left'; x.fillStyle = col; x.font = `900 30px ${F}`; x.fillText(label, 90, y + 44)
@@ -925,7 +944,7 @@ const GAME_URL = 'https://tom3games.github.io/elevator-keeper/'
 function xText() {
   const R = S.result; if (!R) return ''
   const rk = R.rank, sp = R.special ? T('xSp').replace('{x}', D.SPECIAL[S.lang][R.special]) : ''
-  return T('xText').replace('{s}', R.score).replace('{r}', rk[1]).replace('{t}', S.lang === 'ja' ? rk[2] : rk[3]).replace('{sp}', sp).replace('{b}', R.log.bossOut) + ' ' + T('share')
+  return T('xText').replace('{s}', R.score).replace('{r}', rk[1]).replace('{t}', rkT(rk, 2)).replace('{sp}', sp).replace('{b}', R.log.bossOut) + ' ' + T('share')
 }
 function xIntent() { return 'https://x.com/intent/post?text=' + encodeURIComponent(xText()) + '&url=' + encodeURIComponent(GAME_URL) }
 function postX() { if (!S.result) return; window.open(xIntent(), '_blank', 'noopener') }
@@ -959,7 +978,7 @@ function boot() {
   on('#bAgain', () => { Snd.sfx('tap'); startGame() })
   on('#bX', () => { Snd.sfx('tap'); postX() })
   on('#rCard', () => { if (fillResult.skip) fillResult.skip() })
-  on('#bLang', () => { S.lang = S.lang === 'ja' ? 'en' : 'ja'; store.set('lang', S.lang); applyLang() })
+  bindLangMenu(l => { S.lang = l; store.set('lang', S.lang); applyLang() })
   on('#bMute', () => { Snd.setMute(!Snd.muted); $('#icOn').hidden = Snd.muted; $('#icOff').hidden = !Snd.muted; store.set('mute', Snd.muted ? '1' : '0') })
   // 開閉ボタン（押した瞬間に効かせる）
   const bind = (id, fn) => { const el = $(id); el.addEventListener('pointerdown', e => { e.preventDefault(); Snd.init(); el.classList.add('press'); if (fn()) Snd.sfx('tap') }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, () => el.classList.remove('press')); el.addEventListener('click', e => e.preventDefault()) }
@@ -983,6 +1002,7 @@ function flashBtn(id) { const el = $(id); el.classList.add('press'); setTimeout(
 
 // ---------- 検証用の窓口
 window.ek = {
+  xText: () => xText(),
   S, D, Snd, TYPES, BOTS, THREE, CAM, setFace,
   fillCar(n) { for (const r of S.riders) if (r.state === 'exitWait') r.state = 'ride'; let k = 0; while (carCount() < n && k++ < 10) { const P = makePerson('rider'); P.state = 'ride'; P.stay = 9; addRider(P, freeSlot()) } }, setOpen, pressClose, startGame, startTitle, finish, makeCard, xText, xIntent, postX, GAME_URL, setBot, carCount, camera, scene, render,
   get fps() { return fps },
